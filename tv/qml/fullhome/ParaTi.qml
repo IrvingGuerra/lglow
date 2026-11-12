@@ -219,7 +219,8 @@ FocusScope {
         }
         function done() {
             var p = root.pools;
-            p[kind] = found;
+            if (found.length > 0)       // vacío = sin red todavía: no guardarlo, para reintentar
+                p[kind] = found;
             root.pools = p;
             if (kind === tabs[tabIndex].kind) {
                 root.loading = false;
@@ -272,6 +273,31 @@ FocusScope {
             loadWeather();
             loadPool(tabs[tabIndex].kind, false);
         });
+    }
+
+    // Al encender, el home arranca antes que la red y las primeras consultas fallan:
+    // reintenta cada 20 s mientras falten el clima o los títulos.
+    function retryIfEmpty() {
+        if (!root.config.tmdbKey && root.config.latitude === undefined) {
+            get(configPath, function(c) {
+                if (!c)
+                    return;
+                root.config = c;
+                loadWeather();
+                loadPool(tabs[tabIndex].kind, false);
+            });
+            return;
+        }
+        if (root.weatherText === "")
+            loadWeather();
+        if (!root.loading && root.picks.length === 0)
+            loadPool(tabs[tabIndex].kind, false);
+    }
+
+    Timer {
+        interval: 20000; repeat: true
+        running: root.weatherText === "" || root.picks.length === 0
+        onTriggered: root.retryIfEmpty()
     }
 
     Timer { interval: 15000; running: true; repeat: true; onTriggered: root.tick() }
